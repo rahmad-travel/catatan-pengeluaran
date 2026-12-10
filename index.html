@@ -520,6 +520,12 @@
       </button>
       <p class="voice-hint">Ketuk lalu bicara, langsung tercatat. Contoh: &ldquo;beli bensin lima puluh ribu&rdquo; atau &ldquo;duit masuk 50.000&rdquo;.</p>
       <button class="income-add-btn" id="openAddIncome" type="button">+ Tambah Pemasukan</button>
+      <button class="gallery-btn" id="scanIncomeBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Scan Pemasukan dari Galeri
+      </button>
+      <p class="voice-hint">Foto bukti transfer masuk, slip gaji, atau bukti penjualan — langsung terisi sebagai pemasukan.</p>
+      <input type="file" id="incomeFile" accept="image/*" hidden />
 
       <!-- Rincian per kategori -->
       <section class="card" aria-label="Rincian per kategori">
@@ -1248,6 +1254,7 @@
         var scanBtn = $("scanBtn"), receiptFile = $("receiptFile");
         var scanOverlay = $("scanOverlay"), scanStatus = $("scanStatus"), scanSub = $("scanSub");
         var scanning = false;
+        var scanForceKind = null; // "in" bila dipindai lewat tombol Scan Pemasukan
         var tessPromise = null;
 
         function loadTesseract() {
@@ -1430,16 +1437,22 @@
           var total = extractTotal(lines);
           var merchant = extractMerchant(lines);
           var dateStr = extractDate(raw) || todayStr();
-          if (classifyScan(raw) === "in") {
+          var forcedKind = scanForceKind;
+          scanForceKind = null;
+          if ((forcedKind || classifyScan(raw)) === "in") {
             openIncomeForm(null);
             fIDate.value = dateStr;
             if (merchant) fISource.value = merchant;
             if (total) {
               fIAmount.value = fmtAmount(total);
-              setIncomeNotice("Hasil scan foto terdeteksi sebagai UANG MASUK dan sudah terisi otomatis. Periksa sebentar, lalu ketuk Simpan. Kalau ternyata uang keluar, ketuk tombol pindah di bawah.", false);
+              setIncomeNotice(forcedKind
+                ? "Hasil scan foto sudah terisi sebagai UANG MASUK. Periksa sebentar, lalu ketuk Simpan."
+                : "Hasil scan foto terdeteksi sebagai UANG MASUK dan sudah terisi otomatis. Periksa sebentar, lalu ketuk Simpan. Kalau ternyata uang keluar, ketuk tombol pindah di bawah.", false);
             } else {
               fIAmount.value = "";
-              setIncomeNotice("Foto terdeteksi sebagai UANG MASUK, tapi jumlahnya tidak ditemukan. Silakan isi jumlahnya manual ya.", true);
+              setIncomeNotice(forcedKind
+                ? "Jumlahnya tidak ditemukan di foto. Silakan isi jumlahnya manual ya."
+                : "Foto terdeteksi sebagai UANG MASUK, tapi jumlahnya tidak ditemukan. Silakan isi jumlahnya manual ya.", true);
               fIAmount.focus();
             }
             $("toExpenseBtn").hidden = false;
@@ -1514,8 +1527,14 @@
             })
             .catch(function () {
               finish();
-              openForm(null);
-              setNotice("Maaf, fotonya belum berhasil dipindai. Silakan isi manual ya — atau coba foto lagi dengan cahaya yang lebih terang.", true);
+              if (scanForceKind === "in") {
+                scanForceKind = null;
+                openIncomeForm(null);
+                setIncomeNotice("Maaf, fotonya belum berhasil dipindai. Silakan isi manual ya — atau coba foto lagi dengan cahaya yang lebih terang.", true);
+              } else {
+                openForm(null);
+                setNotice("Maaf, fotonya belum berhasil dipindai. Silakan isi manual ya — atau coba foto lagi dengan cahaya yang lebih terang.", true);
+              }
             });
         }
         scanBtn.addEventListener("click", function () { receiptFile.click(); });
@@ -1531,6 +1550,15 @@
           var file = galleryFile.files && galleryFile.files[0];
           galleryFile.value = "";
           if (!file || scanning) return;
+          scanReceipt(file);
+        });
+        var scanIncomeBtn = $("scanIncomeBtn"), incomeFile = $("incomeFile");
+        scanIncomeBtn.addEventListener("click", function () { incomeFile.click(); });
+        incomeFile.addEventListener("change", function () {
+          var file = incomeFile.files && incomeFile.files[0];
+          incomeFile.value = "";
+          if (!file || scanning) return;
+          scanForceKind = "in";
           scanReceipt(file);
         });
 
