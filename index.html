@@ -706,8 +706,12 @@
               };
         var dbRef = null;
         var pushTimer = null;
+        var lastSyncedJson = "";
         function pushRemote() {
           if (!dbRef) return;
+          var payload = JSON.stringify({ entries: entries, incomes: incomes });
+          if (payload === lastSyncedJson) return;
+          lastSyncedJson = payload;
           try {
             dbRef.set({ entries: entries, incomes: incomes, updatedAt: Date.now() }).catch(function () {});
           } catch (err) {}
@@ -733,6 +737,7 @@
                   /* Online masih kosong tapi lokal ada isinya: jangan ditimpa — unggah lokal. */
                   pushRemote();
                 } else if (incoming !== current) {
+                  lastSyncedJson = incoming;
                   try {
                     localStorage.setItem(STORE_KEY, JSON.stringify(v.entries));
                     localStorage.setItem(INCOME_KEY, JSON.stringify(v.incomes));
@@ -741,8 +746,9 @@
                   incomes = loadIncomes();
                   render();
                 }
-              } else {
-                /* Database online masih kosong: unggah data lokal sebagai awal. */
+              } else if (entries.length > 0 || incomes.length > 0) {
+                /* Database online masih kosong: unggah data lokal sebagai awal.
+                   Perangkat yang lokalnya juga kosong tidak menulis apa pun. */
                 pushRemote();
               }
             }, function () { /* offline/gagal: tetap pakai data lokal */ });
