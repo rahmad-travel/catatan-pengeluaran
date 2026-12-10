@@ -728,29 +728,49 @@
             dbRef = firebase.database().ref("catatan-pengeluaran/data");
             dbRef.on("value", function (snap) {
               var v = snap.val();
-              if (v && Array.isArray(v.entries) && Array.isArray(v.incomes)) {
-                var incoming = JSON.stringify({ entries: v.entries, incomes: v.incomes });
+              var vE = (v && Array.isArray(v.entries)) ? v.entries : null;
+              var vI = (v && Array.isArray(v.incomes)) ? v.incomes : null;
+              var localHas = entries.length > 0 || incomes.length > 0;
+              if (vE === null && vI === null) {
+                /* Online belum ada data sama sekali: unggah lokal bila ada isinya. */
+                if (localHas) pushRemote();
+                return;
+              }
+              if (vE !== null && vI !== null) {
+                var incoming = JSON.stringify({ entries: vE, incomes: vI });
                 var current = JSON.stringify({ entries: entries, incomes: incomes });
-                var remoteEmpty = v.entries.length === 0 && v.incomes.length === 0;
-                var localHas = entries.length > 0 || incomes.length > 0;
-                if (remoteEmpty && localHas) {
-                  /* Online masih kosong tapi lokal ada isinya: jangan ditimpa — unggah lokal. */
-                  pushRemote();
+                if (vE.length === 0 && vI.length === 0) {
+                  if (localHas) pushRemote();
                 } else if (incoming !== current) {
                   lastSyncedJson = incoming;
                   try {
-                    localStorage.setItem(STORE_KEY, JSON.stringify(v.entries));
-                    localStorage.setItem(INCOME_KEY, JSON.stringify(v.incomes));
+                    localStorage.setItem(STORE_KEY, JSON.stringify(vE));
+                    localStorage.setItem(INCOME_KEY, JSON.stringify(vI));
                   } catch (err) {}
                   entries = load();
                   incomes = loadIncomes();
                   render();
                 }
-              } else if (entries.length > 0 || incomes.length > 0) {
-                /* Database online masih kosong: unggah data lokal sebagai awal.
-                   Perangkat yang lokalnya juga kosong tidak menulis apa pun. */
-                pushRemote();
+                return;
               }
+              /* Satu sisi hilang di online karena array kosong tidak disimpan
+                 Firebase: pakai sisi yang ada, sisi lain tetap dari lokal,
+                 lalu unggah gabungannya supaya online lengkap. */
+              var changed = false;
+              if (vE !== null && JSON.stringify(vE) !== JSON.stringify(entries)) {
+                try { localStorage.setItem(STORE_KEY, JSON.stringify(vE)); } catch (err) {}
+                changed = true;
+              }
+              if (vI !== null && JSON.stringify(vI) !== JSON.stringify(incomes)) {
+                try { localStorage.setItem(INCOME_KEY, JSON.stringify(vI)); } catch (err) {}
+                changed = true;
+              }
+              if (changed) {
+                entries = load();
+                incomes = loadIncomes();
+                render();
+              }
+              pushRemote();
             }, function () { /* offline/gagal: tetap pakai data lokal */ });
           } catch (err) {}
         }
